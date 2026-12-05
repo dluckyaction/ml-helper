@@ -15,8 +15,11 @@ import polars as pl
 from ml_helper.core.time_series import (
     TIMESTAMP_COLUMN,
     VALUE_COLUMN,
+    Period,
+    SeriesCheck,
     SeriesError,
     TimestampFormat,
+    TimeUnit,
 )
 
 # A trailing UTC offset (Z, +01:00, -0300) that follows a time of day.
@@ -57,6 +60,47 @@ class PolarsTimeSeries:
                 VALUE_COLUMN: _to_numbers(values, value_column),
             }
         ).sort(TIMESTAMP_COLUMN, maintain_order=True)
+
+    def check(self, series: pl.DataFrame, period: Period) -> SeriesCheck:
+        """Count rows, duplicate timestamps, and missing periods for ``period``."""
+        number = _unit_number(pl.col(TIMESTAMP_COLUMN), period.unit) // period.every
+        step = number.sort().diff()
+        counts = series.select(
+            rows=pl.len(),
+            duplicates=(step == 0).sum(),
+            missing=(step - 1).clip(lower_bound=0).sum(),
+        ).row(0, named=True)
+        return SeriesCheck(
+            rows=counts["rows"],
+            duplicate_timestamps=counts["duplicates"],
+            missing_periods=counts["missing"],
+        )
+
+
+_MICROSECONDS = {
+    TimeUnit.SECOND: 1_000_000,
+    TimeUnit.MINUTE: 60_000_000,
+    TimeUnit.HOUR: 3_600_000_000,
+    TimeUnit.DAY: 86_400_000_000,
+}
+_WEEK = 7 * _MICROSECONDS[TimeUnit.DAY]
+_THURSDAY_TO_MONDAY = 3 * _MICROSECONDS[TimeUnit.DAY]  # 1970-01-01 is a Thursday
+
+
+def _unit_number(timestamp: pl.Expr, unit: TimeUnit) -> pl.Expr:
+    """Number of whole ``unit`` blocks since 1970-01-01 00:00 (integer only).
+
+    Fixed-length units use integer arithmetic on microseconds instead of
+    durations, which overflow in the 32-bit browser build of polars.
+    """
+    if unit in _MICROSECONDS:
+        return timestamp.dt.epoch("us") // _MICROSECONDS[unit]
+    if unit is TimeUnit.WEEK:
+        return (timestamp.dt.epoch("us") + _THURSDAY_TO_MONDAY) // _WEEK
+    year = timestamp.dt.year().cast(pl.Int64)
+    if unit is TimeUnit.MONTH:
+        return year * 12 + timestamp.dt.month().cast(pl.Int64) - 1
+    return year
 
 
 def _reject_empty(column: pl.Series, name: str) -> None:

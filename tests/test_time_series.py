@@ -8,7 +8,13 @@ from datetime import datetime
 
 import polars as pl
 import pytest
-from ml_helper.core.time_series import SeriesError, TimestampFormat
+from ml_helper.core.time_series import (
+    Period,
+    SeriesCheck,
+    SeriesError,
+    TimestampFormat,
+    TimeUnit,
+)
 from ml_helper.infrastructure.shared.time_series import PolarsTimeSeries
 
 SERIES = PolarsTimeSeries()
@@ -152,3 +158,87 @@ def test_table_without_rows_is_rejected():
     table = pl.DataFrame({"when": [], "units": []}, schema={"when": pl.String, "units": pl.Float64})
     with pytest.raises(SeriesError, match="empty"):
         SERIES.prepare(table, "when", "units")
+
+
+# --- Checking against a period ---------------------------------------------------
+# A scenario where two timestamps "fall in the same period" shows up as one
+# duplicate timestamp and no missing period.
+
+DAY = "2025-01-01 "
+
+
+def check(times, unit, every=1):
+    return SERIES.check(prepare(times), Period(unit, every))
+
+
+def counts(times, unit, every=1):
+    result = check(times, unit, every)
+    return result.duplicate_timestamps, result.missing_periods
+
+
+def test_weeks_start_on_monday():
+    """Scenario: Two timestamps in the same week (Monday and Sunday)."""
+    assert counts(["2025-01-06", "2025-01-12"], TimeUnit.WEEK) == (1, 0)
+    assert counts(["2025-01-05", "2025-01-06"], TimeUnit.WEEK) == (0, 0)
+
+
+def test_fifteen_minute_blocks():
+    """Scenario: Fifteen-minute blocks."""
+    assert counts([DAY + "10:00", DAY + "10:14"], TimeUnit.MINUTE, 15) == (1, 0)
+    assert counts([DAY + "10:14", DAY + "10:15"], TimeUnit.MINUTE, 15) == (0, 0)
+
+
+def test_three_months_are_calendar_quarters():
+    """Scenario: Three months are calendar quarters."""
+    assert counts(["2025-01-15", "2025-03-31"], TimeUnit.MONTH, 3) == (1, 0)
+
+
+def test_two_rows_in_one_month():
+    """Scenario: Two rows in one month."""
+    assert counts(["2025-01-01", "2025-01-15", "2025-02-01"], TimeUnit.MONTH) == (1, 0)
+
+
+def test_two_rows_in_one_hour():
+    """Scenario: Two rows in one hour."""
+    assert counts([DAY + "10:00", DAY + "10:30"], TimeUnit.HOUR) == (1, 0)
+
+
+def test_missing_days():
+    """Scenario: Missing days."""
+    assert counts(["2025-01-01", "2025-01-02", "2025-01-04", "2025-01-08"], TimeUnit.DAY) == (0, 4)
+
+
+def test_months_of_different_lengths():
+    """Scenario: Months of different lengths (March missing)."""
+    assert counts(["2025-01-31", "2025-02-28", "2025-04-01"], TimeUnit.MONTH) == (0, 1)
+
+
+def test_missing_quarter():
+    """Scenario: Missing quarter."""
+    assert counts(["2025-01-15", "2025-07-15"], TimeUnit.MONTH, 3) == (0, 1)
+
+
+def test_missing_fifteen_minute_blocks():
+    """Scenario: Missing fifteen-minute blocks."""
+    assert counts([DAY + "10:00", DAY + "10:15", DAY + "11:00"], TimeUnit.MINUTE, 15) == (0, 2)
+
+
+def test_daylight_saving_change_in_local_time():
+    """Scenario: Daylight saving change in local time (clocks skip 02:00)."""
+    assert counts(["2025-03-30 01:00", "2025-03-30 03:00"], TimeUnit.HOUR) == (0, 1)
+
+
+def test_complete_check():
+    """Scenario: Complete check."""
+    result = check(["2025-01-01", "2025-01-01", "2025-01-03"], TimeUnit.DAY)
+    assert result == SeriesCheck(rows=3, duplicate_timestamps=1, missing_periods=1)
+
+
+def test_seconds():
+    """Scenario: Periods (second unit): 10:00:00 to 10:00:03 misses two seconds."""
+    assert counts([DAY + "10:00:00", DAY + "10:00:03"], TimeUnit.SECOND) == (0, 2)
+
+
+def test_years():
+    """Scenario: Periods (year unit): 2020 to 2023 misses 2021 and 2022."""
+    assert counts(["2020-06-01", "2023-01-01"], TimeUnit.YEAR) == (0, 2)
