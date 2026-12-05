@@ -9,7 +9,7 @@ names the spec scenario or docstring limitation it protects.
 
 ## 2. Dependencies
 
-- [ ] 2.1 Lower the polars requirement in `pyproject.toml` to `polars>=1.33` (design D2) and run `uv lock`. Verify: `uv sync` succeeds and `uv run pytest` passes. Commit.
+- [x] 2.1 Lower the polars requirement in `pyproject.toml` to `polars>=1.33` (design D2) and run `uv lock`. Verify: `uv sync` succeeds and `uv run pytest` passes. Commit.
 
 ## 3. Tabular data
 
