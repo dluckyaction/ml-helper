@@ -92,6 +92,27 @@ def test_year_and_month_format():
     assert timestamps(series) == [datetime(2025, 1, 1)]
 
 
+# --- Numeric timestamps --------------------------------------------------------
+
+
+@pytest.mark.parametrize("year", [2025, "2025"])
+def test_year_numbers_become_first_of_january(year):
+    """Scenario: Year numbers (as a number or as text)."""
+    assert timestamps(prepare([year], fmt=TimestampFormat.YEAR)) == [datetime(2025, 1, 1)]
+
+
+def test_unix_seconds():
+    """Scenario: Unix seconds."""
+    series = prepare([1735898400], fmt=TimestampFormat.UNIX_SECONDS)
+    assert timestamps(series) == [datetime(2025, 1, 3, 10, 0)]
+
+
+def test_whole_numbers_are_never_guessed():
+    """Scenario: Whole numbers in automatic mode."""
+    with pytest.raises(SeriesError, match="year or Unix seconds"):
+        prepare([2024, 2025])
+
+
 # --- Unusable input is rejected ------------------------------------------------
 
 

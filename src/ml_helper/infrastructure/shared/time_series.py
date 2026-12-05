@@ -83,6 +83,8 @@ def _to_timestamps(times: pl.Series, name: str, fmt: TimestampFormat) -> pl.Seri
         return times.dt.cast_time_unit("us")
     if times.dtype == pl.Date:
         return times.cast(pl.Datetime("us"))
+    if times.dtype.is_integer():
+        return _from_numbers(times, name, fmt)
     if times.dtype == pl.String:
         return _parse_text(times, name, fmt)
     raise SeriesError(
@@ -108,11 +110,26 @@ def _parse_text(texts: pl.Series, name: str, fmt: TimestampFormat) -> pl.Series:
             for suffix in suffixes
         ]
         parsed = pl.select(pl.coalesce([pl.lit(a) for a in attempts])).to_series()
-    else:
-        raise SeriesError(f"{context}: '{texts[0]}'.")
+    else:  # YEAR and UNIX_SECONDS: whole numbers written as text
+        numbers = texts.str.strip_chars().cast(pl.Int64, strict=False)
+        _reject_unparsed(texts, numbers, context)
+        return _from_numbers(numbers, name, fmt)
 
     _reject_unparsed(texts, parsed, context)
     return parsed.dt.replace_time_zone(None) if parsed.dtype.time_zone else parsed
+
+
+def _from_numbers(numbers: pl.Series, name: str, fmt: TimestampFormat) -> pl.Series:
+    """Whole numbers are years or Unix seconds, never guessed."""
+    if fmt is TimestampFormat.YEAR:
+        years = pl.lit(numbers.cast(pl.Int32))
+        return pl.select(pl.datetime(years, 1, 1, time_unit="us")).to_series()
+    if fmt is TimestampFormat.UNIX_SECONDS:
+        return pl.from_epoch(numbers, time_unit="s").dt.cast_time_unit("us")
+    raise SeriesError(
+        f"Column '{name}' holds whole numbers, which could be years or seconds: "
+        "choose the year or Unix seconds timestamp format."
+    )
 
 
 def _reject_unparsed(original: pl.Series, parsed: pl.Series, context: str) -> None:
