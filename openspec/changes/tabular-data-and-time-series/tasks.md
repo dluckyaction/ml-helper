@@ -18,7 +18,7 @@ names the spec scenario or docstring limitation it protects.
 
 ## 4. Time series: core
 
-- [ ] 4.1 Add `src/ml_helper/core/time_series.py` with the knowledge docstring drafted in `design.md`, `TIMESTAMP_COLUMN`, `VALUE_COLUMN`, `TimestampFormat` (design D8), `TimeUnit` and `Period` with its count check (design D9), `SeriesCheck` (`rows`, `duplicate_timestamps`, `missing_periods`), `SeriesError`, the decision `is_regular`, and the `SeriesPreparer[TableT, SeriesT]` protocol with `prepare` and `check`. Add the README Knowledge catalog row `Time series | foundation | \`time_series\` | yes | no | no`. Add `tests/test_core_time_series.py` covering the spec scenarios "No duplicates and no gaps", "One duplicate", "One gap", and "Count below one". Verify: `uv run pytest` passes, including the three architecture guards for the new module. Commit.
+- [x] 4.1 Add `src/ml_helper/core/time_series.py` with the knowledge docstring drafted in `design.md`, `TIMESTAMP_COLUMN`, `VALUE_COLUMN`, `TimestampFormat` (design D8), `TimeUnit` and `Period` with its count check (design D9), `SeriesCheck` (`rows`, `duplicate_timestamps`, `missing_periods`), `SeriesError`, the decision `is_regular`, and the `SeriesPreparer[TableT, SeriesT]` protocol with `prepare` and `check`. Add the README Knowledge catalog row `Time series | foundation | \`time_series\` | yes | no | no`. Add `tests/test_core_time_series.py` covering the spec scenarios "No duplicates and no gaps", "One duplicate", "One gap", and "Count below one". Verify: `uv run pytest` passes, including the three architecture guards for the new module. Commit.
 
 ## 5. Time series: infrastructure
 
