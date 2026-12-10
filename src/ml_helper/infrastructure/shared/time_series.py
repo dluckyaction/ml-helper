@@ -57,7 +57,7 @@ class PolarsTimeSeries:
         return pl.DataFrame(
             {
                 TIMESTAMP_COLUMN: _to_timestamps(times, time_column, timestamp_format),
-                VALUE_COLUMN: _to_numbers(values, value_column),
+                VALUE_COLUMN: _to_values(values, value_column),
             }
         ).sort(TIMESTAMP_COLUMN, maintain_order=True)
 
@@ -110,7 +110,7 @@ def _reject_empty(column: pl.Series, name: str) -> None:
         raise SeriesError(f"Column '{name}' has an empty value in data row {row}.")
 
 
-def _to_numbers(values: pl.Series, name: str) -> pl.Series:
+def _to_values(values: pl.Series, name: str) -> pl.Series:
     if values.dtype.is_numeric():
         return values.cast(pl.Float64)
     if values.dtype == pl.String:
@@ -128,24 +128,24 @@ def _to_timestamps(times: pl.Series, name: str, fmt: TimestampFormat) -> pl.Seri
     if times.dtype == pl.Date:
         return times.cast(pl.Datetime("us"))
     if times.dtype.is_integer():
-        return _from_numbers(times, name, fmt)
+        return _timestamps_from_numbers(times, name, fmt)
     if times.dtype == pl.String:
-        return _parse_text(times, name, fmt)
+        return _timestamps_from_text(times, name, fmt)
     raise SeriesError(
         f"Column '{name}' holds {times.dtype}, which cannot be read as timestamps "
         f"with the {fmt.value} format."
     )
 
 
-def _parse_text(texts: pl.Series, name: str, fmt: TimestampFormat) -> pl.Series:
+def _timestamps_from_text(texts: pl.Series, name: str, fmt: TimestampFormat) -> pl.Series:
     local = texts.str.replace(_OFFSET, "${1}")
     context = f"Column '{name}' has a value that cannot be read as a timestamp with the {fmt.value} format"
 
     if fmt is TimestampFormat.AUTO:
         try:
             parsed = local.str.to_datetime(time_unit="us", strict=False)
-        except pl.exceptions.PolarsError:
-            raise SeriesError(f"{context}: '{texts[0]}'. Choose a timestamp format.") from None
+        except pl.exceptions.PolarsError as exc:
+            raise SeriesError(f"{context}: '{texts[0]}'. Choose a timestamp format.") from exc
     elif fmt in _DATE_PATTERNS:
         pattern = _DATE_PATTERNS[fmt]
         suffixes = ("",) if fmt is TimestampFormat.YEAR_MONTH else _TIME_SUFFIXES
@@ -157,13 +157,13 @@ def _parse_text(texts: pl.Series, name: str, fmt: TimestampFormat) -> pl.Series:
     else:  # YEAR and UNIX_SECONDS: whole numbers written as text
         numbers = texts.str.strip_chars().cast(pl.Int64, strict=False)
         _reject_unparsed(texts, numbers, context)
-        return _from_numbers(numbers, name, fmt)
+        return _timestamps_from_numbers(numbers, name, fmt)
 
     _reject_unparsed(texts, parsed, context)
     return parsed.dt.replace_time_zone(None) if parsed.dtype.time_zone else parsed
 
 
-def _from_numbers(numbers: pl.Series, name: str, fmt: TimestampFormat) -> pl.Series:
+def _timestamps_from_numbers(numbers: pl.Series, name: str, fmt: TimestampFormat) -> pl.Series:
     """Whole numbers are years or Unix seconds, never guessed."""
     if fmt is TimestampFormat.YEAR:
         years = pl.lit(numbers.cast(pl.Int32))
