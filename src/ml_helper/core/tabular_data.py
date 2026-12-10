@@ -14,7 +14,7 @@ error, and the ``TabularData`` port. Reading is implemented in
 
 ## Definitions
 
-- **Table**: rows sharing the same named columns.
+- **Table**: Abstraction that contains rows sharing the same named columns.
 - **CSV**: plain text, one record per line, fields separated by a delimiter
   (usually a comma), first line holding the column names (RFC 4180).
 - **Parquet**: a binary, column-oriented format storing each column's type
