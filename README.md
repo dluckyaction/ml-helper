@@ -80,6 +80,8 @@ enforced by review.
 | Topic | Kind | Core module | Infrastructure | Notebook | Web |
 | --- | --- | --- | --- | --- | --- |
 | Syntetos-Boylan demand classification | technique | `syntetos` | yes | yes | no |
+| Tabular data | foundation | `tabular_data` | yes | no | no |
+| Time series | foundation | `time_series` | yes | no | no |
 
 ## Repository Structure
 
